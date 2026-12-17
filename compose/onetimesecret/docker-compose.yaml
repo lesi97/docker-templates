@@ -1,3 +1,4 @@
+name: onetimesecret
 # https://github.com/onetimesecret/onetimesecret
 services:
     redis:

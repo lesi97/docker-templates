@@ -1,0 +1,62 @@
+name: umami
+
+services:
+  umami:
+    container_name: umami
+    image: ${UMAMI_IMAGE:-ghcr.io/umami-software/umami:3.5.0}
+    environment:
+        DATABASE_URL: postgresql://${POSTGRES_USER:?err}:${POSTGRES_PASSWORD:?err}@umami-postgres:5432/${POSTGRES_DB:?err}?sslmode=disable 
+        APP_SECRET: ${APP_SECRET:?Set a random value to APP_SECRET}
+        TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:?Set a 64-character hex Umami TWO_FACTOR_ENCRYPTION_KEY}
+        DISABLE_TELEMETRY: '1'
+        DISABLE_UPDATES: '1'
+        PRIVATE_MODE: '1'
+        SALT_ROTATION: day
+        DISABLE_BOT_CHECK: '1'
+        USE_UUIDV7: ''
+        TZ: UTC
+    init: true
+    networks:
+        - umami
+        - proxy
+    ports:
+        - '${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000'
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+        test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:3000/api/heartbeat']
+        interval: 30s
+        timeout: 5s
+        retries: 3
+        start_period: 30s
+
+  umami-postgres:
+      container_name: umami-postgres
+      image: postgres:16.13-bookworm
+      environment:
+          POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+          POSTGRES_DB: ${POSTGRES_USER:?Set POSTGRES_USER}
+          POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+          TZ: ${TIMEZONE:-UTC}
+      volumes:
+          - umami_postgres_data:/var/lib/postgresql/data
+      networks:
+          - umami
+      restart: unless-stopped
+      healthcheck:
+          test: ['CMD-SHELL', 'pg_isready -U umami -d umami']
+          interval: 10s
+          timeout: 5s
+          retries: 5
+          start_period: 30s
+
+volumes:
+    umami_postgres_data:
+
+networks:
+    umami:
+        name: umami
+        driver: bridge
+        internal: true
+    proxy:
+        external: true

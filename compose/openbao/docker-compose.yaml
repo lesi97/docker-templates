@@ -1,0 +1,125 @@
+name: openbao
+
+services:
+  openbao:
+    image: openbao/openbao:2.7.3
+    container_name: openbao
+    restart: unless-stopped
+    ports:
+      - "192.168.0.203:8200:8200"
+    command: server
+
+    environment:
+      TZ: Europe/London
+      BAO_ADDR: http://127.0.0.1:8200
+      BAO_LOCAL_CONFIG: |
+        {
+          "ui": true,
+          "api_addr": "http://openbao:8200",
+          "cluster_addr": "https://openbao:8201",
+          "storage": {
+            "raft": {
+              "path": "/openbao/file",
+              "node_id": "openbao-1"
+            }
+          },
+          "listener": {
+            "tcp": {
+              "address": "0.0.0.0:8200",
+              "tls_disable": true
+            }
+          }
+        }
+
+    volumes:
+      - openbao-data:/openbao/file
+      - openbao-logs:/openbao/logs
+
+    networks:
+      - secrets
+      - management
+
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      test: ["CMD-SHELL", "bao status > /dev/null 2>&1; code=$$?; [ \"$$code\" -eq 0 ] || [ \"$$code\" -eq 2 ]"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  openbao-reader-setup:
+    image: openbao/openbao:2.7.3
+    profiles: [reader-setup]
+    network_mode: service:openbao
+    entrypoint: ["/bin/sh", "-ec"]
+    environment:
+      BAO_ADDR: http://127.0.0.1:8200
+      HOME: /tmp
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: none
+    command:
+      - |
+        app=$${READER_APP:?Set READER_APP to the application name}
+        case "$$app" in
+          *[!a-z0-9-]*) echo 'READER_APP must contain only lowercase letters, digits and hyphens.' >&2; exit 1 ;;
+        esac
+
+        mount=$${READER_KV_MOUNT:-secret}
+        secret_path=$${READER_SECRET_PATH:-apps/$$app}
+        for path in "$$mount" "$$secret_path"; do
+          case "/$$path/" in
+            *[!a-zA-Z0-9_./-]*|*//*|*/./*|*/../*)
+              echo 'Use a relative KV mount and secret path with no empty or dot segments.' >&2
+              exit 1 ;;
+          esac
+        done
+        reader="container-reader-$$app"
+
+        if [ -t 0 ]; then
+          bao login -no-print
+        else
+          bao login -no-print -
+        fi
+        auth_methods=$$(bao auth list -format=table)
+        if ! printf '%s\n' "$$auth_methods" | awk '$$1 == "approle/" && $$2 == "approle" { found = 1 } END { exit !found }'; then
+          bao auth enable approle
+        fi
+
+        bao policy write "$$reader" - <<EOF
+        path "$$mount/data/$$secret_path" {
+          capabilities = ["read"]
+        }
+        path "$$mount/data/$$secret_path/*" {
+          capabilities = ["read"]
+        }
+        EOF
+        role_path="auth/approle/role/$$reader"
+        bao write "$$role_path" bind_secret_id=true token_policies="$$reader" \
+          token_no_default_policy=true token_ttl=1h token_max_ttl=1h \
+          secret_id_ttl=720h secret_id_num_uses=0
+
+        role_id=$$(bao read -field=role_id "$$role_path/role-id")
+        secret_id=$$(bao write -f -field=secret_id "$$role_path/secret-id")
+        printf '\nRole ID: %s\nSecret ID: %s\n' "$$role_id" "$$secret_id"
+
+volumes:
+  openbao-data:
+    name: openbao-data
+  openbao-logs:
+    name: openbao-logs
+
+networks:
+  secrets:
+    external: true
+    name: secrets
+    
+  management:
+      driver: bridge

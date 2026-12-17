@@ -1,0 +1,30 @@
+name: av-scanner
+
+services: 
+  av-scanner:
+    container_name: av-scanner 
+    image: ghcr.io/lesi97/go-av-scanner:latest
+    tmpfs:
+      - /tmp
+    build: . 
+    mem_limit: 4096M 
+    cpuset: "0-1"
+    security_opt:
+      - no-new-privileges:true
+    environment: 
+      ENABLE_UI: 'true' 
+      UPLOAD_DIR: /data/uploads 
+    ports: 
+      - '8080:8080' 
+    volumes: 
+      - uploads:/data/uploads 
+      - clamdb:/var/lib/clamav 
+      
+volumes:
+  uploads:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind,noexec,nodev,nosuid
+      device: /srv/av-scanner/uploads
+  clamdb:

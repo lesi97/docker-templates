@@ -1,0 +1,29 @@
+name: stalwart-email
+
+services:
+  stalwart:
+    image: stalwartlabs/stalwart:v1
+    container_name: stalwart
+    restart: unless-stopped
+    init: true
+    environment:
+      STALWART_PUBLIC_URL: ${STALWART_PUBLIC_URL}
+    ports:
+      - "25:25"
+      - "465:465"
+      - "993:993"
+      - "8080:8080"
+    volumes:
+      - stalwart-etc:/etc/stalwart
+      - stalwart-data:/var/lib/stalwart
+      - /srv/stalwart/certificates:/certificates:ro
+    networks:
+      - proxy
+
+volumes:
+  stalwart-etc:
+  stalwart-data:
+
+networks:
+  proxy:
+    external: true

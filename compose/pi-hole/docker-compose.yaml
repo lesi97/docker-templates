@@ -1,3 +1,5 @@
+name: pi-hole
+
 services:
     pihole:
         image: pihole/pihole:latest

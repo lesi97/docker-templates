@@ -1,0 +1,27 @@
+name: grafana
+
+services:
+    grafana:
+        container_name: grafana
+        image: grafana/grafana:latest
+        restart: unless-stopped
+        environment:
+            GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER}
+            GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+            GF_USERS_ALLOW_SIGN_UP: 'false'
+        volumes:
+            - grafana_data:/var/lib/grafana
+        networks:
+            - grafana
+            - proxy
+
+volumes:
+    grafana_data:
+
+networks:
+    grafana:
+        name: grafana
+        driver: bridge
+        internal: true
+    proxy:
+        external: true
